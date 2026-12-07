@@ -1,0 +1,14 @@
+node_modules
+dist
+assets
+research
+.friday
+android-test
+apk-recovery
+apk-webroot-recovered
+rea-recovered-apk-js
+recovery-source-2026-11-29
+tests
+.cache
+*.apk
+*.log

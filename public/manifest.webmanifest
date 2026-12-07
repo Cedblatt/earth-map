@@ -1,0 +1,16 @@
+{
+  "name": "Weltkarte",
+  "short_name": "Weltkarte",
+  "description": "Interaktive Weltkarte mit Ebenen, Wetter, Sonne und Mond sowie eigenem Erdmodell.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#010417",
+  "theme_color": "#010417",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

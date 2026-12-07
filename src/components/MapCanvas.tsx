@@ -1,0 +1,7 @@
+import{useEffect,useRef}from'react';import{EarthEngine}from'../engine/EarthEngine';import type{MapState,Place}from'../types';import type{LonLat}from'../geo/AzimuthalEquidistant';
+interface Props{state:MapState;onReady:(e:EarthEngine|null)=>void;onStatus:(s:string)=>void;onHover:(p:LonLat|null)=>void;onSelect:(p:Place)=>void;onScale:(n:number)=>void;onError:(s:string)=>void;}
+export default function MapCanvas(props:Props){const host=useRef<HTMLDivElement>(null),engine=useRef<EarthEngine|null>(null),latest=useRef(props);latest.current=props;
+ useEffect(()=>{if(!host.current)return;let e:EarthEngine;try{e=new EarthEngine(host.current,latest.current.state,{status:s=>latest.current.onStatus(s),hover:p=>latest.current.onHover(p),select:p=>latest.current.onSelect(p),scale:n=>latest.current.onScale(n),error:s=>latest.current.onError(s)});engine.current=e;latest.current.onReady(e);}catch(error){latest.current.onError(`Die WebGL-Karte konnte nicht gestartet werden: ${String(error)}`);return;}const observer=new ResizeObserver(()=>e.resize());observer.observe(host.current);return()=>{observer.disconnect();latest.current.onReady(null);engine.current=null;e.destroy();};},[]);
+ useEffect(()=>{engine.current?.setState(props.state);},[props.state]);
+ return <div ref={host} className="map-canvas" data-testid="map-canvas" aria-label="Interaktive Weltkarte: ziehen zum Verschieben, Mausrad zum Zoomen, klicken zum Auswählen"/>;
+}

@@ -1,0 +1,58 @@
+import {chromium,expect} from '@playwright/test';
+import fs from 'node:fs';
+import {Cartographic,Cartesian3,Math as CesiumMath} from 'cesium';
+const browser=await chromium.launch({headless:true,args:['--enable-webgl','--ignore-gpu-blocklist','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const page=await browser.newPage({viewport:{width:1440,height:1000}});page.setDefaultTimeout(90000);
+const checks=[],errors=[],requests=[];const result={checks,errors};
+page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.url().includes('/api/satellites'))requests.push(r.url());});
+const button=name=>page.getByRole('button',{name,exact:true});
+const panel=()=>page.getByRole('region',{name:'Satellitensteuerung',exact:true});
+const log=name=>{checks.push(name);console.log('PASS',name);};
+const diagnostic=()=>page.evaluate(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.());
+try{
+ await page.goto(process.env.PREVIEW_URL||'http://localhost:4141',{waitUntil:'domcontentloaded',timeout:120000});
+ await page.waitForFunction(()=>document.querySelector('.map-canvas')?.__mapDiagnostics?.().camera.z>0,null,{timeout:120000});
+ expect(requests.length).toBe(0);log('Ausgeschaltet: keine Satellitenabrufe');
+ await button('Satelliten').click();await page.getByRole('checkbox',{name:'Satelliten anzeigen',exact:true}).check();
+ await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().count>0,null,{timeout:150000});
+ const data=await diagnostic();expect(data.count).toBeGreaterThan(1);log('Echte CelesTrak-Bahnelemente und Worker-Positionen');
+ await page.getByLabel('Name, NORAD-ID oder ISS',{exact:true}).fill('ISS');await page.locator('.satellite-results button').filter({hasText:'25544'}).click();
+ await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().snapshot?.selected?.id===25544);
+ await expect(page.getByRole('region',{name:'Ausgewählter Satellit'})).toContainText('NORAD-ID');
+ await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().lines>0);
+ let first=await diagnostic();result.workerMs=first.snapshot.duration;expect(first.snapshot.selected.altitude).toBeGreaterThan(200000);expect(first.snapshot.selected.altitude).toBeLessThan(600000);log('ISS-Suche, Auswahl, Informationen, Umlaufbahn und Bodenspur');
+ await button('Satelliten pausieren').click();await page.waitForTimeout(700);first=await diagnostic();await page.waitForTimeout(1100);let after=await diagnostic();expect(after.snapshot.time).toBe(first.snapshot.time);log('Pause hält SGP4-Simulationszeit an');
+ await button('Satelliten 10 Minuten vor').click();await page.waitForFunction(t=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().snapshot.time>t+500000,first.snapshot.time);
+ after=await diagnostic();expect(Math.abs(after.snapshot.selected.lon-first.snapshot.selected.lon)+Math.abs(after.snapshot.selected.lat-first.snapshot.selected.lat)).toBeGreaterThan(5);
+ await button('Satelliten 10 Minuten zurück').click();log('Zeit vor/zurück berechnet neue Bahnpositionen');
+ await page.getByRole('checkbox',{name:'Raumstationen',exact:true}).uncheck();await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().count===1);log('Auswahl bleibt ohne aktive Kategorie sichtbar');
+ for(const [label,mode]of [['AE-Karte','ae'],['3D-Globus','globe'],['Columbus','columbus']]){
+  await button(label).click();await page.waitForFunction(mode=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().mode===mode,mode);await page.waitForTimeout(900);
+  const d=await diagnostic();expect(d.snapshot.selected.id).toBe(25544);expect(d.count).toBe(1);expect(d.lines).toBeGreaterThan(0);expect(await page.getByRole('checkbox',{name:'Raumstationen',exact:true}).isChecked()).toBe(false);
+  const p=d.snapshot.selected,marker=d.markers.find(m=>m.id===25544);
+  if(mode==='ae'){const r=6371008.8*(90-p.lat)*Math.PI/180;expect(Math.hypot(marker.position.x,marker.position.y)).toBeCloseTo(r,2);expect(marker.position.z).toBeCloseTo(.12,4);}
+  else {const m=marker.position,g=Cartographic.fromCartesian(new Cartesian3(m.x,m.y,m.z)),geographic={lat:CesiumMath.toDegrees(g.latitude),lon:CesiumMath.toDegrees(g.longitude),altitude:g.height};expect(geographic.lat).toBeCloseTo(p.lat,5);expect(geographic.lon).toBeCloseTo(p.lon,5);expect(geographic.altitude).toBeCloseTo(mode==='globe'?p.altitude:1200,0);}
+  await page.getByRole('checkbox',{name:'Umlaufbahn · gelb',exact:true}).uncheck();await page.getByRole('checkbox',{name:'Bodenspur · grau / türkis',exact:true}).uncheck();await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().lines===0);
+  await page.getByRole('checkbox',{name:'Umlaufbahn · gelb',exact:true}).check();await page.getByRole('checkbox',{name:'Bodenspur · grau / türkis',exact:true}).check();
+  await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().lines>0);
+  await button('Hineinzoomen').click();await page.waitForTimeout(700);expect((await diagnostic()).count).toBe(1);await button('Weltansicht zurücksetzen').click();
+  await page.screenshot({path:'tests/satellites-'+mode+'.png'});log(label+': korrekte Position, Bahnen, Filterzustand und Zoom');
+ }
+ await button('AE-Karte').click();await page.waitForTimeout(1000);await button('Weltansicht zurücksetzen').click();await button('Satellitenpanel schließen').click();await page.waitForTimeout(1200);
+ const d=await diagnostic(),p=d.markers[0].screen,rect=await page.locator('.cesium-widget canvas').boundingBox();
+ if(p&&p.x>0&&p.y>0&&p.x<rect.width&&p.y<rect.height){await page.mouse.click(rect.x+p.x,rect.y+p.y);await expect(panel()).toBeVisible();await expect(page.getByRole('region',{name:'Ausgewählter Ort',exact:true})).toHaveCount(0);log('Cesium-Marker-Klick öffnet Satellitenauswahl ohne Ortsmarker');}
+ else{await button('Satelliten').click();throw Error('ISS-Marker in AE-Weltansicht nicht auf Bildschirm');}
+ await button('Jetzt').click();await page.getByLabel('Satelliten-Zeitgeschwindigkeit',{exact:true}).selectOption('60');await page.waitForTimeout(600);first=await diagnostic();await page.waitForTimeout(900);after=await diagnostic();expect(after.snapshot.time-first.snapshot.time).toBeGreaterThan(15000);await button('Satelliten pausieren').click();log('Wiedergabe und Zeitbeschleunigung');
+ await page.getByRole('checkbox',{name:'Bodenspur · grau / türkis',exact:true}).uncheck();await page.getByLabel('Bodenspur-Zeitraum',{exact:true}).selectOption('6');
+ const requestsBefore=requests.length;await button('3D-Globus').click();await page.waitForTimeout(700);await button('Columbus').click();await page.waitForTimeout(700);expect(requests.length).toBe(requestsBefore);log('Ansichtswechsel ohne erneuten GP-Download');
+ const stationResponse=await page.request.get((process.env.PREVIEW_URL||'http://localhost:4141')+'/api/satellites?group=stations');const stationData=await stationResponse.json();expect(stationData.records?.length).toBeGreaterThan(0);
+ const stress={...stationData,group:'active',records:Array.from({length:1700},(_,i)=>({...stationData.records[i%stationData.records.length],NORAD_CAT_ID:800000+i,OBJECT_NAME:'TESTLAST '+i}))};await page.route('**/api/satellites?group=active',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(stress)}));
+ await page.getByRole('checkbox',{name:'Alle aktiven',exact:true}).check();await page.waitForFunction(()=>document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics?.().count>=1500,null,{timeout:180000});
+ const large=await diagnostic();result.largeCatalogWorkerMs=large.snapshot.duration;expect(large.count).toBeLessThanOrEqual(1501);expect(large.snapshot.selected.id).toBe(25544);log('Kontrollierter 1700-Objekte-Lastkatalog: Markergrenze und erhaltener Auswahl');
+ await page.getByRole('checkbox',{name:'Alle aktiven',exact:true}).uncheck();await page.route('**/api/satellites?id=25544',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...stationData,group:'id:25544',records:stationData.records.filter(r=>Number(r.NORAD_CAT_ID)===25544)})}));await page.getByLabel('Name, NORAD-ID oder ISS',{exact:true}).fill('25544');await page.locator('.satellite-search button[type="submit"]').click();await page.waitForFunction(()=>!document.querySelector('.satellite-panel .weather-loading'));await expect(page.locator('.satellite-results button').filter({hasText:'25544'})).toBeVisible();log('NORAD-Suchablauf mit zuvor real abgerufenen ISS-Elementen (Live-Einzelabruf separat geprüft)');
+ await page.route('**/api/satellites?id=99999999',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Kontrollierter Quellenfehler'})}));await page.getByLabel('Name, NORAD-ID oder ISS',{exact:true}).fill('99999999');await page.locator('.satellite-search button[type="submit"]').click();await expect(page.locator('.satellite-panel [role="alert"]')).toContainText('Kontrollierter Quellenfehler');expect((await diagnostic()).snapshot.selected.id).toBe(25544);await page.unroute('**/api/satellites?id=99999999');log('Quellenfehler angezeigt, vorhandene Auswahl und Positionen bleiben erhalten');
+ await button('Wetter').click();await page.getByRole('checkbox',{name:'Wetter anzeigen',exact:true}).check();await page.waitForFunction(()=>document.querySelector('.weather-field')?.width>0,null,{timeout:180000});expect((await diagnostic()).count).toBeGreaterThan(0);await page.getByRole('checkbox',{name:'Wetter anzeigen',exact:true}).uncheck();await button('Satelliten').click();log('Wetter und Satelliten gleichzeitig aktiv ohne gegenseitigen Zeit-/Zustandsverlust');
+ for(const [width,height]of [[390,844],[320,640],[600,390]]){await page.setViewportSize({width,height});await page.waitForTimeout(700);const layout=await page.evaluate(()=>{const map=document.querySelector('.map-surface').getBoundingClientRect(),tools=document.querySelector('.tools').getBoundingClientRect(),nav=document.querySelector('.navigation').getBoundingClientRect();const x=map.left+map.width/2,y=map.top+map.height/2,hit=document.elementFromPoint(x,y);return{width:map.width,height:map.height,clear:!!hit?.closest('.map-surface'),overlap:tools.left<nav.right&&tools.right>nav.left&&tools.top<nav.bottom&&tools.bottom>nav.top};});expect(layout.clear).toBe(true);expect(layout.overlap).toBe(false);expect(layout.height).toBeGreaterThan(90);await page.screenshot({path:'tests/satellites-mobile-'+width+'.png'});}log('Smartphone: freie Kartenmitte und getrennte Werkzeuge in drei Formaten');
+ await page.setViewportSize({width:1440,height:1000});await page.getByRole('checkbox',{name:'Satelliten anzeigen',exact:true}).uncheck();await page.waitForFunction(()=>!document.querySelector('[data-testid="satellite-layer"]')?.__satelliteDiagnostics);const count=requests.length;await page.waitForTimeout(1000);expect(requests.length).toBe(count);log('Ausschalten entfernt Rendering und beendet Worker');
+ expect(errors).toEqual([]);log('Keine unbehandelten JavaScript-/WebGL-Fehler');
+}catch(e){result.error=e.stack;console.error(e);try{result.diagnostics=await diagnostic();await page.screenshot({path:'tests/satellites-error.png'});}catch{}process.exitCode=1;}finally{fs.writeFileSync('tests/satellites-results.json',JSON.stringify(result,null,2));await browser.close();}

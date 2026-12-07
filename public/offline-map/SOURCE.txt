@@ -1,0 +1,1 @@
+Natural Earth country outlines from the existing countries.geojson. Public domain. Generalized outline map; not satellite imagery.

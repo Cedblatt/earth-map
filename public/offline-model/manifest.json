@@ -1,0 +1,27 @@
+{
+  "source": "https://adl.place/shanes-fe-model",
+  "preparedAt": "2026-11-28T16:58:36.869Z",
+  "license": "https://adl.place/license",
+  "files": [
+    {
+      "url": "/offline-model/1348aa617fb4e360.jpg",
+      "bytes": 388716
+    },
+    {
+      "url": "/offline-model/437f1179c63d1335.css",
+      "bytes": 95824
+    },
+    {
+      "url": "/offline-model/70b33bf836484939.gif",
+      "bytes": 2675695
+    },
+    {
+      "url": "/offline-model/index.html",
+      "bytes": 585067
+    },
+    {
+      "url": "/offline-model/missing-icon.svg",
+      "bytes": 62
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "earth-map",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "test": "vitest run",
+    "start": "node server/start.mjs",
+    "apk": "node scripts/build-apk.mjs",
+    "icons": "powershell -ExecutionPolicy Bypass -File scripts/generate-icons.ps1",
+    "test:logo": "node tests/logo-assets.mjs",
+    "test:weather": "node tests/weather-browser.mjs",
+    "test:weather:data": "node tests/weather-data.mjs",
+    "test:satellites": "node tests/satellites-browser.mjs",
+    "test:satellites-data": "node tests/satellites-data.mjs",
+    "test:ocean": "node tests/ocean-browser.mjs",
+    "test:ocean-data": "node tests/ocean-data.mjs",
+    "test:solar": "node tests/solar-browser.mjs",
+    "test:human": "node tests/human-browser.mjs",
+    "test:human:data": "node tests/human-data.mjs",
+    "test:airtraffic": "node tests/airtraffic-browser.mjs",
+    "test:airtraffic:data": "node tests/airtraffic-data.mjs",
+    "test:model": "node tests/native-model-browser.mjs",
+    "test:model:offline": "node tests/model-offline-browser.mjs",
+    "test:offline": "node tests/offline-production.mjs",
+    "test:model-trail": "node tests/model-trail-browser.mjs",
+    "test:celestial": "node tests/celestial-browser.mjs",
+    "test:celestial:integration": "node tests/celestial-integration.mjs"
+  },
+  "dependencies": {
+    "@mattnucc/gribberish": "^1.11.0",
+    "astronomy-engine": "2.1.19",
+    "cesium": "1.147.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "satellite.js": "^6.0.2"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.2.2",
+    "vite-plugin-static-copy": "^3.1.4",
+    "vitest": "^4.0.0"
+  }
+}

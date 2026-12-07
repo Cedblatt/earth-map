@@ -1,0 +1,35 @@
+.cache/
+.env
+.env.local
+.env.*.local
+
+node_modules/
+dist/
+android/
+android-test/
+
+# Build output and recovered artifacts
+*.apk
+apk-recovery/
+apk-webroot-recovered/
+rea-recovered-apk-js/
+recovery-source-*/
+assets/
+research/
+.friday/
+
+# Test output
+tests/*.png
+tests/*.jpg
+tests/*.jpeg
+tests/*.log
+tests/*-results.json
+tests/airtraffic-live*.json
+
+# Logs and build metadata
+*.log
+*.tsbuildinfo
+
+# OS files
+.DS_Store
+Thumbs.db

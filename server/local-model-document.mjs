@@ -1,0 +1,10 @@
+/** Harden the bundled standalone model without weakening its opaque sandbox. */
+export function hardenLocalModel(html){
+ const bridge=String.raw`<script id="model-startup-monitor">(function(){var complete=false,lastError='',started=Date.now(),attempts=0;function send(status,detail){parent.postMessage({type:'original-model',status:status,detail:detail||''},'*');}window.addEventListener('error',function(e){if(e.message)lastError=e.message;});window.addEventListener('unhandledrejection',function(e){lastError=String(e.reason||'Unbekannter Modellfehler');});var timer=setInterval(function(){if(complete){clearInterval(timer);return;}var c=document.querySelector('canvas');try{if(c&&c.width>100&&c.height>100&&document.querySelectorAll('input').length>=10){var ctx=c.getContext('2d');if(ctx){var data=ctx.getImageData(0,0,c.width,c.height).data,colors={},n=0,step=Math.max(4,Math.floor(data.length/20000/4)*4);for(var i=0;i<data.length;i+=step){if(!data[i+3])continue;var key=data[i]+','+data[i+1]+','+data[i+2];if(!colors[key]){colors[key]=true;if(++n>20){complete=true;send('ready');return;}}}}}if(attempts++<8){window.dispatchEvent(new Event('resize'));if(typeof FeDomeApp!=='undefined'&&FeDomeApp.GraphObject&&typeof FeDomeApp.Draw==='function')FeDomeApp.Draw(FeDomeApp.GraphObject);}}catch(e){lastError=String(e.message||e);}if(Date.now()-started>20000){clearInterval(timer);send('error',lastError||(!c?'Die Zeichenfläche wurde nicht initialisiert.':'Das Modell hat kein sichtbares Bild gezeichnet.'));}},400);})();</script>`;
+ // Remove the old monitor, not arbitrary upstream scripts.
+ html=html.replace(/<script>\(function\(\)\{var done=false,checking=false;[\s\S]*?<\/script>/,'');
+ html=html.replace(/<script id="model-startup-monitor">[\s\S]*?<\/script>/,'');
+ html=html.replace(/<meta\s+name="viewport"[^>]*>/i,'<meta name="viewport" content="width=device-width, initial-scale=1.0">');
+ html=html.replace(/<meta charset="[^"]*">/i,'<meta charset="utf-8">');
+ return html.replace('</body>',bridge+'</body>');
+}

@@ -1,0 +1,14 @@
+import type {FeatureCollection,Place} from '../types';
+import {validLonLat} from '../geo/AzimuthalEquidistant';
+let lastOnlineRequest=0;
+let cache:Promise<Place[]>|null=null;
+export function loadGazetteer():Promise<Place[]>{return cache??=(async()=>{const [cities,countries]=await Promise.all(['cities','countries'].map(async n=>{const r=await fetch(`/data/${n}.geojson`);if(!r.ok)throw Error('Ortsdaten nicht verfügbar');return r.json() as Promise<FeatureCollection>;}));const result:Place[]=[];for(const f of cities.features){const p=f.properties??{},c=f.geometry?.coordinates as number[];if(c)result.push({id:`city-${p.NE_ID??p.ne_id??result.length}`,name:String(p.NAME_DE??p.NAME??p.name),lon:c[0],lat:c[1],description:String(p.ADM0NAME??p.adm0name??'Ort')});}for(const f of countries.features){const p=f.properties??{};const lon=Number(p.LABEL_X),lat=Number(p.LABEL_Y);if(validLonLat(lon,lat))result.push({id:`country-${p.ADM0_A3}`,name:String(p.NAME_DE??p.NAME),lon,lat,description:'Land · Natural Earth'});}return result;})().catch(e=>{cache=null;throw e;});}
+export async function searchPlaces(query:string,signal?:AbortSignal):Promise<Place[]>{
+ const q=query.trim();if(q.length<2)return[];
+ const coord=q.match(/^(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/);
+ if(coord){const lat=Number(coord[1]),lon=Number(coord[2]);if(!validLonLat(lon,lat))throw Error('Koordinaten außerhalb des gültigen Bereichs.');return[{id:`coord-${q}`,name:'Koordinate',lat,lon,description:'Direkte Koordinateneingabe'}];}
+ const local=(await loadGazetteer().catch(()=>[])).filter(p=>p.name.toLocaleLowerCase().includes(q.toLocaleLowerCase())).slice(0,8);
+ if(signal?.aborted)throw new DOMException('Abgebrochen','AbortError');
+ // Explicit submit only: Nominatim public endpoint must not be used for autocomplete.
+ try{const wait=Math.max(0,1000-(Date.now()-lastOnlineRequest));if(wait)await new Promise(resolve=>setTimeout(resolve,wait));if(signal?.aborted)throw new DOMException('Abgebrochen','AbortError');lastOnlineRequest=Date.now();const r=await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=de&q=${encodeURIComponent(q)}`,{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(7000)]):AbortSignal.timeout(7000),headers:{Accept:'application/json'}});if(!r.ok)throw Error('Online-Suche nicht verfügbar');const data=await r.json() as {place_id:number;display_name:string;lon:string;lat:string;name?:string}[];const online=data.map(v=>({id:`osm-${v.place_id}`,name:v.name??v.display_name.split(',')[0],lon:Number(v.lon),lat:Number(v.lat),description:v.display_name})).filter(p=>validLonLat(p.lon,p.lat));return[...online,...local.filter(p=>!online.some(v=>Math.abs(v.lon-p.lon)<.1&&Math.abs(v.lat-p.lat)<.1))].slice(0,10);}catch(e){if(signal?.aborted)throw e;if(local.length)return local;throw Error('Keine lokalen Treffer. Online-Suche momentan nicht erreichbar.');}
+}

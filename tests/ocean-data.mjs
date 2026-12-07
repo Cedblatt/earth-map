@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';import path from 'node:path';
+import {getOcean,section} from '../server/ocean.mjs';
+import {createAppServer} from '../server/start.mjs';
+const checks=[],frames={},result={checks};const pass=s=>{checks.push(s);console.log('PASS',s);};let server,temp;const nativeFetch=globalThis.fetch;
+try{
+ for(const kind of ['currents','sst']){const a=await getOcean(kind);frames[kind]=a;const n=a.grid.nx*a.grid.ny;assert.ok(n>250000);for(const values of Object.values(a.fields)){assert.equal(values.length,n);assert.ok(values.some(v=>v===null));assert.ok(values.filter(v=>v!==null).length>n*.4);assert.ok(values.every(v=>v===null||Number.isFinite(v)));}assert.ok(Date.now()-Date.parse(a.validTime)<7*86400000);assert.ok(Date.parse(a.validTime)<=Date.now()+3*3600000);result[kind]={grid:a.grid,validTime:a.validTime,runTime:a.runTime,retrievedAt:a.retrievedAt,source:a.source,bytes:JSON.stringify(a).length};pass(`Echte ${kind}-Raster, Fehlwerte, UTC-Zeiten und globale Achsen`);}
+ assert.equal(frames.currents.units,'m/s');assert.equal(frames.sst.units,'°C');assert.ok(frames.sst.fields.value.some(v=>v>25&&v<36));assert.ok(frames.sst.fields.value.some(v=>v!==null&&v<0));pass('Physikalische m/s- und Celsius-Einheiten, keine Nullersatzwerte');
+ const f=frames.currents,b='https://tds.hycom.org/thredds/dodsC/FMRC_ESPC-D-V02_uv3z/FMRC_ESPC-D-V02_uv3z_best.ncd';
+ const das=await(await fetch(b+'.das')).text();const epoch=Date.parse(das.match(/time\s*\{[\s\S]*?units\s+"hours since ([^"]+)"/)[1].replace(' UTC','Z').replace(' ','T'));
+ const dds=await(await fetch(b+'.dds')).text(),size=Number(dds.match(/Float64 time\[time = (\d+)\]/)[1]);const tr=await(await fetch(b+`.ascii?time[0:1:${size-1}]`)).text();const idx=section(tr,'time').findIndex(v=>epoch+v*3600000===Date.parse(f.validTime));assert.ok(idx>=0);
+ const row=Array.from({length:f.grid.ny},(_,i)=>i).find(y=>y>100&&y<240&&f.fields.u[y*f.grid.nx+400]!==null);assert.ok(row);
+ const query=['water_u','water_v'].map(k=>`${k}[${idx}:1:${idx}][0:1:0][${row*12}:1:${row*12}][2400:1:2400]`).join(',');const raw=await(await fetch(b+'.ascii?'+query)).text();assert.ok(Math.abs(section(raw,'water_u.water_u')[0]-f.fields.u[row*f.grid.nx+400])<1e-6);assert.ok(Math.abs(section(raw,'water_v.water_v')[0]-f.fields.v[row*f.grid.nx+400])<1e-6);pass('Direkter HYCOM-Stichprobenvergleich bestätigt U/V, Achsen und unveränderte Skalierung');
+ const cached=await getOcean('sst');assert.equal(cached.retrievedAt,frames.sst.retrievedAt);assert.equal(cached.cache,'Zwischenspeicher');pass('Speichercache ohne erneuten Datendownload');
+ server=createAppServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ let r=await fetch(base+'/api/ocean?layer=sst');assert.equal(r.status,200);assert.equal((await r.json()).kind,'sst');r=await fetch(base+'/api/ocean?layer=invalid');assert.equal(r.status,400);pass('Node-Produktionsroute und ungültige Eingaben');
+ temp=await fs.mkdtemp(path.join(os.tmpdir(),'earth-ocean-test-'));process.env.OCEAN_CACHE_DIR=temp;
+ await fs.writeFile(path.join(temp,'sst.json'),JSON.stringify(frames.sst));globalThis.fetch=async()=>{throw Error('Controlled offline test');};const fresh=await import('../server/ocean.mjs?disk='+Date.now());const disk=await fresh.getOcean('sst');assert.equal(disk.cache,'Zwischenspeicher');assert.equal(disk.retrievedAt,frames.sst.retrievedAt);pass('Neuer Modulprozesszustand liest echten Diskcache ohne Netzwerk');
+ const stale={...frames.currents,retrievedAt:new Date(Date.now()-4*3600000).toISOString()};await fs.writeFile(path.join(temp,'currents.json'),JSON.stringify(stale));const fallback=await fresh.getOcean('currents');assert.equal(fallback.stale,true);assert.match(fallback.warning,/Controlled offline/);assert.equal(fallback.validTime,stale.validTime);pass('Kontrollierter Ausfall behält echte alte Felder und kennzeichnet sie');
+ const empty=await import('../server/ocean.mjs?empty='+Date.now());await fs.rm(path.join(temp,'sst.json'));await assert.rejects(()=>empty.getOcean('sst'),/Controlled offline/);pass('Ohne Cache sichtbarer Fehler statt erfundener Daten');
+}catch(e){result.failure=e.stack;console.error(e);process.exitCode=1;}finally{globalThis.fetch=nativeFetch;delete process.env.OCEAN_CACHE_DIR;if(server)await new Promise(r=>server.close(r));if(temp)await fs.rm(temp,{recursive:true,force:true});await fs.writeFile('tests/ocean-data-results.json',JSON.stringify(result,null,2));}

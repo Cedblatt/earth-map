@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: earth-map
+    runtime: docker
+    plan: 1c-2g
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: OPENSKY_CLIENT_ID
+        sync: false
+      - key: OPENSKY_CLIENT_SECRET
+        sync: false
+    disk:
+      name: earth-map-cache
+      mountPath: /app/.cache
+      sizeGB: 1

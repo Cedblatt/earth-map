@@ -1,0 +1,8 @@
+import fs from 'node:fs';import {chromium} from '@playwright/test';
+const countries=JSON.parse(fs.readFileSync('public/data/countries.geojson','utf8'));fs.mkdirSync('public/offline-map',{recursive:true});
+const browser=await chromium.launch({headless:true});const page=await browser.newPage();
+for(const spec of [{name:'world.png',width:2048,height:1024,west:-180,north:90,spanX:360,spanY:180},...Array.from({length:2},(_,x)=>({name:`base-${x}.png`,width:512,height:512,west:x*288-180,north:90,spanX:288,spanY:288}))]){
+ const data=await page.evaluate(({countries,spec})=>{const c=document.createElement('canvas');c.width=spec.width;c.height=spec.height;const ctx=c.getContext('2d');ctx.fillStyle='#163344';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#607c73';ctx.strokeStyle='#9eb2a0';ctx.lineWidth=.5;
+ for(const f of countries.features){const polygons=f.geometry.type==='Polygon'?[f.geometry.coordinates]:f.geometry.type==='MultiPolygon'?f.geometry.coordinates:[];for(const polygon of polygons){ctx.beginPath();for(const ring of polygon){for(let i=0;i<ring.length;i++){const [lon,lat]=ring[i];const x=(lon-spec.west)/spec.spanX*c.width,y=(spec.north-lat)/spec.spanY*c.height;if(i===0||Math.abs(lon-ring[i-1][0])>180)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();}ctx.fill('evenodd');ctx.stroke();}}
+ return c.toDataURL('image/png').split(',')[1];},{countries,spec});fs.writeFileSync('public/offline-map/'+spec.name,Buffer.from(data,'base64'));console.log(spec.name,fs.statSync('public/offline-map/'+spec.name).size);
+}await browser.close();fs.writeFileSync('public/offline-map/SOURCE.txt','Natural Earth country outlines from the existing countries.geojson. Public domain. Generalized outline map; not satellite imagery.');
