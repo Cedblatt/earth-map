@@ -39,7 +39,9 @@ umstellen; dafür muss dort eine Zahlungsmethode hinterlegt sein.
 
 1. Projekt liegt unter https://github.com/Cedblatt/earth-map (öffentlich, damit
    Render ohne zusätzliche GitHub-App bauen kann).
-2. Push auf `main` startet automatisch einen neuen Deploy.
+2. Ein Push auf `main` löst nur mit installierter Render-GitHub-App automatisch
+   einen Deploy aus. Ohne App im Dashboard *Manual Deploy → Deploy latest
+   commit* wählen.
 3. `OPENSKY_CLIENT_ID` und `OPENSKY_CLIENT_SECRET` können im Dashboard unter
    *Environment* eingetragen werden (oder leer bleiben).
 
