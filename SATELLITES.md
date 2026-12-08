@@ -14,6 +14,8 @@ Quelle: [CelesTrak GP Data Formats](https://celestrak.org/NORAD/documentation/gp
 
 Kein API-Key. `server/satellites.mjs` ergänzt den vorhandenen Node-Server und das Vite-Plugin; kein neuer unabhängiger Server notwendig. Produktion weiterhin `npm run build` und `npm start`, wie beim Wetterbackend. Rein statisches Hosting reicht für diese Proxy-Route nicht. CelesTrak-Verfügbarkeit und Zugangsbeschränkungen können sich ändern; keine Garantie des Datenlieferanten behauptet. Quellenlink im Panel nicht entfernen.
 
+Manche Hosting-Anbieter werden von CelesTrak auf Netzwerkebene blockiert (Render antwortet mit `fetch failed`). Für diesen Fall lädt der Server dieselben GP-JSON-Felder aus dem öffentlichen GitHub-Spiegel `satvisorcom/satvisor-data` (alle angebotenen Gruppen plus `active` für NORAD-Einzelabrufe) und kennzeichnet die Antwort mit `source: "CelesTrak GP (GitHub-Spiegel)"`. Der Spiegel wird alle paar Stunden aktualisiert; schlägt auch er fehl, gilt weiterhin der Stale-/Fehlerpfad ohne erfundene Daten.
+
 Identische Abrufe werden zusammengefasst, Quellenabrufe seriell mit kurzem Abstand verarbeitet. Frische Daten werden höchstens nach zwei Stunden neu angefordert. Maximal 48 Datensätze im Server-RAM; bis 50.000 Einträge pro Quelldatensatz. Gespeichert werden ausschließlich erneut abrufbare öffentliche Bahnelemente, keine Benutzerdaten. Cache ist nach Serverneustart leer. Bei Quellfehlern werden vorhandene Elemente mit `stale` weitergegeben; Fehlversuche werden eine Minute gebremst. Ohne zuvor geladene Daten erscheint ein Fehler statt erfundener Satelliten. Client behält geladene Kataloge in der Sitzung; Auswahl/Simulation werden nicht persistent gespeichert.
 
 ## Architektur und Koordinaten

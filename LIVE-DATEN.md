@@ -16,7 +16,7 @@ Wichtig für jeden Anbieter:
 
 - Node 22 oder neuer (der `Dockerfile` erledigt das)
 - öffentliche **HTTPS**-Adresse (Android erlaubt sonst keine zuverlässigen Abrufe)
-- mindestens 1 GB RAM, weil NOAA-GFS-GRIB-Felder im Speicher geparst werden
+- 1 GB RAM empfohlen; 512 MB funktionieren, sind beim GRIB-Parsing aber knapp
 - ein einzelner Instanz-Container; die Caches liegen lokal auf der Platte
 - optional `OPENSKY_CLIENT_ID` und `OPENSKY_CLIENT_SECRET` für stabile
   Flugverkehrsdaten (ohne Zugang gelten die strengen OpenSky-Gastlimits)
@@ -26,19 +26,22 @@ persistentes Volume auf `/app/.cache` ist optional, aber empfohlen: Ohne Volume
 werden Ozean-, Raster- und Originalmodell-Cache nach jedem Deploy neu geladen.
 Der Server funktioniert auch mit einem schreibgeschützten Dateisystem.
 
-### Variante A: Render (empfohlen, Git-Repository nötig)
+### Variante A: Render (bereits eingerichtet)
 
-`render.yaml` ist vorbereitet und legt Docker-Build, Region Frankfurt,
-Health-Check, 2 GB RAM und ein 1-GB-Volume auf `/app/.cache` an.
+Der Dienst läuft unter **https://earth-map.onrender.com**, Region Frankfurt,
+Plan `free`, Health-Check `/api/health`. `render.yaml` beschreibt denselben
+Dienst als Blueprint.
 
-1. Projekt in ein Git-Repository legen und zu GitHub pushen.
-2. Im Render-Dashboard **New → Blueprint** wählen und das Repository verbinden.
-3. Die Variablen `OPENSKY_CLIENT_ID` und `OPENSKY_CLIENT_SECRET` eintragen
-   (oder leer lassen).
-4. Deploy starten und warten, bis der Health-Check grün ist.
+Der kostenlose Plan bietet 512 MB RAM und schläft nach 15 Minuten ohne Zugriff
+ein (erster Aufruf danach braucht etwa eine Minute). Für dauerhaft schnelle
+Antworten lässt sich der Dienst im Dashboard auf einen bezahlten Plan
+umstellen; dafür muss dort eine Zahlungsmethode hinterlegt sein.
 
-Der kostenlose Render-Plan hat nur 512 MB RAM und ist für die GRIB-Verarbeitung
-zu klein. Der Blueprint verwendet deshalb `plan: standard`.
+1. Projekt liegt unter https://github.com/Cedblatt/earth-map (öffentlich, damit
+   Render ohne zusätzliche GitHub-App bauen kann).
+2. Push auf `main` startet automatisch einen neuen Deploy.
+3. `OPENSKY_CLIENT_ID` und `OPENSKY_CLIENT_SECRET` können im Dashboard unter
+   *Environment* eingetragen werden (oder leer bleiben).
 
 ### Variante B: Fly.io (ohne Git-Repository)
 
